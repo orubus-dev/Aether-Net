@@ -47,7 +47,7 @@ pub struct ComputeNode {
 impl ComputeNode {
     pub fn is_valid_at(&self, now: u64) -> bool {
         now < self.expires_at
-            && self.available.fits(&self.capacity)
+            && self.capacity.fits(&self.available)
             && self.reliability_ppm <= 1_000_000
     }
 }
@@ -301,6 +301,16 @@ mod tests {
             version: 1,
             expires_at: 100,
         }
+    }
+    #[test]
+    fn available_resources_are_bounded_by_total_capacity() {
+        let mut compute = DistributedCompute::new();
+        let mut node = n(1);
+        node.available.cpu_millis -= 1;
+        assert_eq!(compute.register_node(node, 1), Ok(true));
+        node.available = node.capacity;
+        node.available.memory_bytes += 1;
+        assert_eq!(compute.register_node(node, 1), Err(ComputeError::InvalidNode));
     }
     #[test]
     fn places_requested_replicas() {
