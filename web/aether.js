@@ -295,6 +295,9 @@ document.querySelectorAll(".tab").forEach((t) =>
     $(`view-${t.dataset.view}`).classList.remove("hidden");
     if (t.dataset.view === "status") fillStatus();
     if (t.dataset.view === "peers") renderDirectory();
+    if (t.dataset.view === "chats") {
+      if (openPeer) renderBubbles(); else renderConvs();
+    }
   })
 );
 
@@ -627,6 +630,7 @@ $("btn-start").addEventListener("click", () => {
 });
 
 $("btn-back").addEventListener("click", () => {
+  selectPeer(null);
   $("chat").classList.add("hidden");
   $("conv-list").classList.remove("hidden");
   renderConvs();
@@ -636,30 +640,46 @@ $("btn-send").addEventListener("click", () => sendMessage());
 $("msg").addEventListener("keydown", (e) => { if (e.key === "Enter") sendMessage(); });
 
 let openPeer = null;
+const drafts = new Map();
+
+function selectPeer(peer) {
+  if (peer === openPeer) return;
+  const input = $("msg");
+  if (openPeer && input.value) drafts.set(openPeer, input.value);
+  input.value = drafts.get(peer) || "";
+  drafts.delete(peer);
+  openPeer = peer;
+}
 
 async function sendMessage() {
+  const peer = openPeer;
   const text = $("msg").value.trim();
-  if (!text || !openPeer) return;
-  $("msg").value = "";
+  if (!text || !peer) return;
+  const id = b64(rand(12));
+  const ts = Date.now();
   const c = chats();
-  c[openPeer].push({ dir: "out", text, ts: Date.now(), state: "sending" });
+  (c[peer] ??= []).push({ id, dir: "out", text, ts, state: "sending" });
   saveChats(c);
+  $("msg").value = "";
   renderBubbles();
+  let state = "failed";
   try {
-    const blob = await sealToNumber(openPeer, { kind: "message", text, ts: Date.now() });
-    const r = await dropMail(openPeer, me.number, blob, "message", 3 * 24 * 3600);
-    const c2 = chats();
-    c2[openPeer][c2[openPeer].length - 1].state = r._status === 201 ? "sent" : "failed";
-  } catch (e) {
-    const c2 = chats();
-    c2[openPeer][c2[openPeer].length - 1].state = "failed: " + e.message;
-  }
-  saveChats(chats());
-  renderBubbles();
+    const blob = await sealToNumber(peer, { kind: "message", text, ts });
+    const r = await dropMail(peer, me.number, blob, "message", 3 * 24 * 3600);
+    if (r._status === 201) state = "sent";
+  } catch { /* Leave the send marked failed when the recipient or server is unavailable. */ }
+
+  // Replies and other sends can arrive while this one is in flight.
+  const current = chats();
+  const message = current[peer]?.find(m => m.id === id);
+  if (!message) return; // History was cleared.
+  message.state = state;
+  saveChats(current);
+  if (openPeer === peer) renderBubbles();
 }
 
 function openChat(n) {
-  openPeer = n;
+  selectPeer(n);
   $("conv-list").classList.add("hidden");
   $("chat").classList.remove("hidden");
   $("chat-peer").textContent = display(n);
