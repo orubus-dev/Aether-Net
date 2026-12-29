@@ -310,7 +310,10 @@ mod tests {
         assert_eq!(compute.register_node(node, 1), Ok(true));
         node.available = node.capacity;
         node.available.memory_bytes += 1;
-        assert_eq!(compute.register_node(node, 1), Err(ComputeError::InvalidNode));
+        assert_eq!(
+            compute.register_node(node, 1),
+            Err(ComputeError::InvalidNode)
+        );
     }
     #[test]
     fn places_requested_replicas() {
