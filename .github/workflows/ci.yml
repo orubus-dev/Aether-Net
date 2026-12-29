@@ -41,3 +41,28 @@ jobs:
         run: cargo check --workspace --all-targets
       - name: Test workspace
         run: cargo test --workspace
+      - name: Package Linux daemon
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --locked --release --package aetherd --bin aetherd
+          test -f target/release/aetherd
+          test -x target/release/aetherd
+          test ! -L target/release/aetherd
+          out="$RUNNER_TEMP/aetherd-linux-x86_64"
+          mkdir "$out"
+          # The tar archive preserves executable permissions through artifact download.
+          tar -czf "$out/aetherd-linux-x86_64.tar.gz" -C target/release aetherd
+          cd "$out"
+          sha256sum aetherd-linux-x86_64.tar.gz > aetherd-linux-x86_64.tar.gz.sha256
+          sha256sum -c aetherd-linux-x86_64.tar.gz.sha256
+      - name: Upload Linux daemon
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: aetherd-linux-x86_64
+          path: |
+            ${{ runner.temp }}/aetherd-linux-x86_64/aetherd-linux-x86_64.tar.gz
+            ${{ runner.temp }}/aetherd-linux-x86_64/aetherd-linux-x86_64.tar.gz.sha256
+          if-no-files-found: error
